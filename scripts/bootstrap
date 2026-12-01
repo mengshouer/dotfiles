@@ -8,6 +8,19 @@ case "$(uname -s)" in
     exec bash "$repo_root/scripts/bootstrap.d/macos.sh" "$@"
     ;;
   Linux)
+    if [[ -n "${PREFIX:-}" && -x "$PREFIX/bin/termux-info" ]] &&
+       [[ "$(command -v pkg 2>/dev/null)" == "$PREFIX/bin/pkg" ]]; then
+      if (( $# > 1 )) || [[ "${1-terminal}" != "terminal" ]]; then
+        printf 'Termux bootstrap supports only terminal with zsh.\n' >&2
+        exit 2
+      fi
+      source "$repo_root/scripts/bootstrap.d/lib.sh"
+      update=0
+      run pkg install -y git curl ca-certificates chezmoi zsh starship zoxide fzf
+      install_zimfw
+      printf '\nNext steps:\n  chezmoi init --apply --source %q\n  chsh -s zsh  # optional\n' "$repo_root"
+      exit 0
+    fi
     exec bash "$repo_root/scripts/bootstrap.d/linux.sh" "$@"
     ;;
   *)

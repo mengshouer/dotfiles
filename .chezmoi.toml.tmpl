@@ -4,3 +4,8 @@
 # values in ignored files under ~/.config/dotfiles or ~/.config/git.
 
 [data]
+
+{{ if eq .chezmoi.os "android" }}
+[interpreters.sh]
+command = "bash"
+{{ end }}
