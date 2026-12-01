@@ -160,7 +160,7 @@ install_chezmoi() {
   bin_dir="$(bootstrap_bin_dir)"
   say "Installing chezmoi with the official installer."
   run mkdir -p "$bin_dir"
-  run sh -c 'sh -c "$(curl -fsLS get.chezmoi.io)" -- -b "$1"' sh "$bin_dir"
+  run_downloaded_script get.chezmoi.io -b "$bin_dir"
 }
 
 install_starship() {
@@ -175,7 +175,7 @@ install_starship() {
   bin_dir="$(bootstrap_bin_dir)"
   say "Installing starship with the official installer."
   run mkdir -p "$bin_dir"
-  run sh -c 'curl -sS https://starship.rs/install.sh | sh -s -- -y -b "$1"' sh "$bin_dir"
+  run_downloaded_script https://starship.rs/install.sh -y -b "$bin_dir"
 }
 
 install_zoxide() {
@@ -195,7 +195,7 @@ install_zoxide() {
   bin_dir="$(bootstrap_bin_dir)"
   say "Installing zoxide with the official installer."
   run mkdir -p "$bin_dir"
-  run sh -c 'curl -sSfL https://raw.githubusercontent.com/ajeetdsouza/zoxide/main/install.sh | sh -s -- --bin-dir "$1"' sh "$bin_dir"
+  run_downloaded_script https://raw.githubusercontent.com/ajeetdsouza/zoxide/main/install.sh --bin-dir "$bin_dir"
 }
 
 install_fzf() {

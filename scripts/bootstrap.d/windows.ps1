@@ -73,7 +73,13 @@ function Invoke-Step {
         [scriptblock]$Action
     )
 
+    # Clear any previous native command status so cmdlet-only steps do not inherit it.
+    $global:LASTEXITCODE = 0
     & $Action
+    $exitCodeVariable = Get-Variable -Name LASTEXITCODE -ErrorAction SilentlyContinue
+    if ($null -ne $exitCodeVariable -and $exitCodeVariable.Value -ne 0) {
+        throw "$Label failed with exit code $($exitCodeVariable.Value)."
+    }
 }
 
 function Test-Command {

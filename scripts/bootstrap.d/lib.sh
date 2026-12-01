@@ -32,6 +32,27 @@ run() {
   "$@"
 }
 
+run_downloaded_script() {
+  local url="$1"
+  shift
+
+  local installer_file status
+  installer_file="$(mktemp)" || return 1
+
+  if run curl -fsSL --retry 3 -o "$installer_file" "$url"; then
+    if run sh "$installer_file" "$@"; then
+      status=0
+    else
+      status=$?
+    fi
+  else
+    status=$?
+  fi
+
+  rm -f -- "$installer_file"
+  return "$status"
+}
+
 say() {
   printf '%s\n' "$*"
 }

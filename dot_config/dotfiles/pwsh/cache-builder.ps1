@@ -1,84 +1,5 @@
 # Profile cache builder (loaded only on cache miss).
 
-function script:ConvertTo-DotfilesStaticLocalScript {
-    param(
-        [Parameter(Mandatory)]
-        [string]$LocalPs1Path
-    )
-
-    $rawText = [System.IO.File]::ReadAllText($LocalPs1Path)
-    $tokens = $null
-    $errors = $null
-    $ast = [System.Management.Automation.Language.Parser]::ParseFile($LocalPs1Path, [ref]$tokens, [ref]$errors)
-    if (($null -ne $errors) -and ($errors.Count -gt 0)) {
-        return ". '$($LocalPs1Path.Replace("'", "''"))'"
-    }
-
-    $aliasCommands = @(
-        $ast.FindAll({
-            param($node)
-            $node -is [System.Management.Automation.Language.CommandAst] -and
-            $node.GetCommandName() -in @('_al', 'Set-DotfilesAlias')
-        }, $false)
-    )
-
-    if ($aliasCommands.Count -eq 0) {
-        return $rawText
-    }
-
-    $sb = [System.Text.StringBuilder]::new($rawText.Length + 256)
-    $lastIndex = 0
-
-    foreach ($cmdAst in $aliasCommands) {
-        $elements = $cmdAst.CommandElements
-        $aliasName = $null
-        $aliasTarget = $null
-
-        if ($cmdAst.GetCommandName() -eq '_al' -and $elements.Count -ge 2) {
-            $defText = $elements[1].Extent.Text.Trim()
-            if (($defText.Length -ge 2) -and
-                (($defText.StartsWith("'", [System.StringComparison]::Ordinal) -and $defText.EndsWith("'", [System.StringComparison]::Ordinal)) -or
-                 ($defText.StartsWith('"', [System.StringComparison]::Ordinal) -and $defText.EndsWith('"', [System.StringComparison]::Ordinal)))) {
-                $defText = $defText.Substring(1, $defText.Length - 2)
-            }
-            $eqIdx = $defText.IndexOf('=')
-            if ($eqIdx -gt 0) {
-                $aliasName = $defText.Substring(0, $eqIdx).Trim()
-                $valText = $defText.Substring($eqIdx + 1).Trim()
-                if (($valText.Length -ge 2) -and
-                    (($valText.StartsWith("'", [System.StringComparison]::Ordinal) -and $valText.EndsWith("'", [System.StringComparison]::Ordinal)) -or
-                     ($valText.StartsWith('"', [System.StringComparison]::Ordinal) -and $valText.EndsWith('"', [System.StringComparison]::Ordinal)))) {
-                    $valText = $valText.Substring(1, $valText.Length - 2)
-                }
-                $aliasTarget = $valText
-            }
-        }
-
-        if ((-not $aliasName) -or (-not $aliasTarget)) {
-            continue
-        }
-
-        $startOffset = $cmdAst.Extent.StartOffset
-        $endOffset = $cmdAst.Extent.EndOffset
-        if ($startOffset -gt $lastIndex) {
-            [void]$sb.Append($rawText, $lastIndex, $startOffset - $lastIndex)
-        }
-
-        $escapedTarget = $aliasTarget.Replace("'", "''")
-        if (Get-Alias -Name $aliasName -ErrorAction SilentlyContinue) {
-            [void]$sb.AppendLine("Remove-Item -LiteralPath 'Alias:$($aliasName.Replace("'", "''"))' -Force -Confirm:`$false -ErrorAction SilentlyContinue")
-        }
-        [void]$sb.Append("function global:$aliasName { Invoke-DotfilesAliasCommand '$escapedTarget' `$args }")
-        $lastIndex = $endOffset
-    }
-
-    if ($lastIndex -lt $rawText.Length) {
-        [void]$sb.Append($rawText, $lastIndex, $rawText.Length - $lastIndex)
-    }
-
-    return $sb.ToString()
-}
-
 function script:Build-DotfilesMergedProfileCache {
     param(
         [Parameter(Mandatory)]
@@ -163,8 +84,7 @@ function script:Build-DotfilesMergedProfileCache {
                 }
             }
             "90-local.ps1" {
-                # Handled after compacting built-in sections so multi-line strings
-                # in local.ps1 are preserved verbatim.
+                # The local override is added after compaction to preserve script scope and here-strings.
             }
             default {
                 [void]$out.AppendLine([System.IO.File]::ReadAllText($scriptPath))
@@ -180,7 +100,8 @@ function script:Build-DotfilesMergedProfileCache {
         }
     }
     if ([System.IO.File]::Exists($localPs1Path)) {
-        $compactLines.Add((ConvertTo-DotfilesStaticLocalScript -LocalPs1Path $localPs1Path))
+        $escapedLocalPs1Path = $localPs1Path.Replace("'", "''")
+        $compactLines.Add(". '$escapedLocalPs1Path'")
     }
     $finalContent = [string]::Join([Environment]::NewLine, $compactLines)
 

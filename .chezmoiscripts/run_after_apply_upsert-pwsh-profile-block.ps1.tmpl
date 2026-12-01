@@ -23,33 +23,31 @@ $managedBlock = @(
     $managedEnd
 )
 
-# Legacy full-file template lines from before block-based management.
-# Stripped once when migrating an existing profile that has no block markers yet.
-$legacyLines = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
-foreach ($legacy in @(
+# Remove only complete legacy loader blocks from the previous profile templates.
+# Matching bounded blocks avoids deleting user code with the same individual lines.
+$legacyBlocks = [System.Collections.Generic.List[string[]]]::new()
+$legacyBlocks.Add([string[]]@(
     '# PowerShell 7 profile managed by chezmoi.',
-    '# Windows PowerShell 5.1 profile managed by chezmoi.',
+    '',
     '$dotfilesProfileLoader = Join-Path $HOME ".config\dotfiles\pwsh\00-profile-loader.ps1"',
+    '',
     'if (Test-Path -LiteralPath $dotfilesProfileLoader -PathType Leaf) {',
     '    . $dotfilesProfileLoader',
     '}',
-    'Remove-Variable dotfilesProfileLoader -ErrorAction SilentlyContinue',
-    'if ([System.IO.File]::Exists([System.IO.Path]::Combine($HOME, ".config\dotfiles\pwsh\00-profile-loader.ps1"))) {',
-    '    . ([System.IO.Path]::Combine($HOME, ".config\dotfiles\pwsh\00-profile-loader.ps1"))',
+    '',
+    'Remove-Variable dotfilesProfileLoader -ErrorAction SilentlyContinue'
+))
+$legacyBlocks.Add([string[]]@(
+    '# Windows PowerShell 5.1 profile managed by chezmoi.',
+    '',
+    '$dotfilesProfileLoader = Join-Path $HOME ".config\dotfiles\pwsh\00-profile-loader.ps1"',
+    '',
+    'if (Test-Path -LiteralPath $dotfilesProfileLoader -PathType Leaf) {',
+    '    . $dotfilesProfileLoader',
     '}',
-    '$global:__dotfiles_profile_cache_ok = $false',
-    'if ($env:LOCALAPPDATA -and [System.IO.File]::Exists("$env:LOCALAPPDATA\dotfiles\profile.pwsh7.cached.ps1")) {',
-    '    . "$env:LOCALAPPDATA\dotfiles\profile.pwsh7.cached.ps1"',
-    'if ($env:LOCALAPPDATA -and [System.IO.File]::Exists("$env:LOCALAPPDATA\dotfiles\profile.pwsh5.cached.ps1")) {',
-    '    . "$env:LOCALAPPDATA\dotfiles\profile.pwsh5.cached.ps1"',
-    'if (-not $global:__dotfiles_profile_cache_ok) {',
-    '    $global:__dotfiles_profile_cache_miss = $true',
-    '    if ([System.IO.File]::Exists("$HOME\.config\dotfiles\pwsh\00-profile-loader.ps1")) {',
-    '        . "$HOME\.config\dotfiles\pwsh\00-profile-loader.ps1"',
-    '    }'
-)) {
-    [void]$legacyLines.Add($legacy)
-}
+    '',
+    'Remove-Variable dotfilesProfileLoader -ErrorAction SilentlyContinue'
+))
 
 $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 
@@ -59,11 +57,11 @@ foreach ($target in $targets) {
         [void][System.IO.Directory]::CreateDirectory($parent)
     }
 
-    $lines = if ([System.IO.File]::Exists($target)) {
-        [System.IO.File]::ReadAllLines($target)
-    } else {
-        [string[]]::new(0)
-    }
+    [string[]]$lines = @(
+        if ([System.IO.File]::Exists($target)) {
+            [System.IO.File]::ReadAllLines($target)
+        }
+    )
 
     $startIndexes = [System.Collections.Generic.List[int]]::new()
     $endIndexes = [System.Collections.Generic.List[int]]::new()
@@ -124,9 +122,31 @@ foreach ($target in $targets) {
         }
     } else {
         $filtered = [System.Collections.Generic.List[string]]::new()
-        foreach ($line in $lines) {
-            if (-not $legacyLines.Contains($line)) {
-                $filtered.Add($line)
+        for ($i = 0; $i -lt $lines.Length;) {
+            $matchedLength = 0
+            foreach ($legacyBlock in $legacyBlocks) {
+                if (($i + $legacyBlock.Length) -gt $lines.Length) {
+                    continue
+                }
+
+                $blockMatches = $true
+                for ($j = 0; $j -lt $legacyBlock.Length; $j++) {
+                    if ($lines[$i + $j] -cne $legacyBlock[$j]) {
+                        $blockMatches = $false
+                        break
+                    }
+                }
+                if ($blockMatches) {
+                    $matchedLength = $legacyBlock.Length
+                    break
+                }
+            }
+
+            if ($matchedLength -gt 0) {
+                $i += $matchedLength
+            } else {
+                $filtered.Add($lines[$i])
+                $i++
             }
         }
         $last = $filtered.Count - 1
