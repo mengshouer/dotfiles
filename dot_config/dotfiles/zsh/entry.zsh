@@ -3,6 +3,11 @@
 [[ $- == *i* ]] || return 0
 dotfiles_shell="zsh"
 
+# Android parent directories cannot be listed for case-insensitive globbing.
+if [[ "$OSTYPE" == linux-android* ]]; then
+  setopt CASE_PATHS
+fi
+
 if (( EUID == 0 )); then
   dotfiles_home=~root
   HOME="$dotfiles_home"
